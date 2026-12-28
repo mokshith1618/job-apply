@@ -1,6 +1,7 @@
 """One module per applicant tracking system. Milestone 1: detect the system and read job details."""
 from __future__ import annotations
 
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 from . import (
@@ -79,11 +80,14 @@ def fetch_details(url: str, render=None) -> JobDetails:
     """
     system = detect_system(url)
     details = JobDetails()
+    rate_limited = False
     try:
         details = FETCHERS[system](url)
     except Exception as exc:  # noqa: BLE001 - any failure just means "ask me"
-        print(f"  Could not read {'job page' if system == 'other' else system + ' API'}: {exc}")
-    if not (details.complete() and details.description) and system != "other":
+        rate_limited = isinstance(exc, HTTPError) and exc.code == 429
+        if not (rate_limited and render is not None):
+            print(f"  Could not read {'job page' if system == 'other' else system + ' API'}: {exc}")
+    if not rate_limited and not (details.complete() and details.description) and system != "other":
         try:
             details = details.merge(generic.fetch_details(url))
         except Exception as exc:  # noqa: BLE001
@@ -97,6 +101,12 @@ def fetch_details(url: str, render=None) -> JobDetails:
             # The rendered page's tags beat the plain download's (often an empty app shell).
             details.company_guess = rendered.company_guess or details.company_guess
             details.position_guess = rendered.position_guess or details.position_guess
+            if pages and generic.is_challenge(pages[0]):
+                # Never worked around: I open the link myself and type what's missing.
+                print("  Careers site showed a security check. Open the link in your own browser"
+                      " and type the details below.")
         except Exception as exc:  # noqa: BLE001
             print(f"  Could not load the page in Chrome: {exc}")
+    if system == "workday" and not (details.position or details.position_guess):
+        details.position_guess = workday.title_from_url(url)
     return details

@@ -20,6 +20,7 @@ from ats import (
     successfactors,
     ukg,
     workable,
+    workday,
 )
 from ats.common import JobDetails, html_text
 
@@ -91,6 +92,70 @@ def test_ashby_api_picks_job_by_id():
     assert ashby.parse_api(data, "missing") == JobDetails()
 
 
+# ---------- Workday CXS API ----------
+
+def test_workday_url_parsing():
+    assert workday.parse_url(
+        "https://hpe.wd5.myworkdayjobs.com/jobsathpe/job/Spring-Texas/AI-Automation-Engineer_1213068-1"
+    ) == ("hpe", "jobsathpe", "/job/Spring-Texas/AI-Automation-Engineer_1213068-1")
+    # With locale prefix
+    assert workday.parse_url(
+        "https://umbrella.wd5.myworkdayjobs.com/en-US/UmbrellaCareers/job/Remote/Dev_JR1"
+    ) == ("umbrella", "UmbrellaCareers", "/job/Remote/Dev_JR1")
+    # Non-Workday URL
+    assert workday.parse_url("https://example.com/jobs/123") == (None, None, None)
+    # URL without /job/ path
+    assert workday.parse_url("https://hpe.wd5.myworkdayjobs.com/jobsathpe") == (None, None, None)
+
+
+WORKDAY_CXS = {
+    "jobPostingInfo": {
+        "title": " AI Automation Engineer Graduate ",
+        "jobDescription": "<p>Build AI tools.</p><ul><li>Python</li></ul>",
+        "startDate": "2026-10-15",
+        "postedOn": "Posted 30+ Days Ago",
+    }
+}
+
+
+def test_workday_api_parsing():
+    d = workday.parse_api(WORKDAY_CXS)
+    assert d == JobDetails(None, "AI Automation Engineer Graduate", date(2026, 10, 15))
+    assert d.description and "Python" in d.description
+    assert workday.parse_api({}) == JobDetails()
+    assert workday.parse_api({"jobPostingInfo": {}}) == JobDetails()
+
+
+def test_workday_fetch_uses_cxs_api(monkeypatch):
+    fetched = []
+
+    def fake_json(url, *, headers=None):
+        fetched.append(url)
+        return WORKDAY_CXS
+
+    monkeypatch.setattr(workday, "get_json", fake_json)
+    d = workday.fetch_details(
+        "https://hpe.wd5.myworkdayjobs.com/jobsathpe/job/Spring-Texas/Title_1213068-1"
+    )
+    assert d.position == "AI Automation Engineer Graduate"
+    assert d.posted_date == date(2026, 10, 15)
+    assert len(fetched) == 1
+    assert "/wday/cxs/hpe/jobsathpe/job/" in fetched[0]
+
+
+def test_workday_title_from_url():
+    assert workday.title_from_url(
+        "https://my7elevenhr.wd12.myworkdayjobs.com/careers/job/ssc-7next-irving/platform-engineer_r26_6523"
+    ) == "Platform Engineer"
+    assert workday.title_from_url(
+        "https://hpe.wd5.myworkdayjobs.com/jobsathpe/job/Spring-Texas/AI-Automation-Engineer-Graduate_1213068-1"
+    ) == "AI Automation Engineer Graduate"
+    assert workday.title_from_url(
+        "https://umbrella.wd5.myworkdayjobs.com/en-US/UmbrellaCareers/job/Remote/Dev_JR1"
+    ) == "Dev"
+    assert workday.title_from_url("https://example.com/other") is None
+
+
 JSONLD_PAGE = """<html><head><title>x</title>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Wrong"}</script>
 <script type="application/ld+json">
@@ -130,6 +195,95 @@ def test_lever_keeps_api_result_when_page_fails(monkeypatch):
     monkeypatch.setattr(lever, "fetch_jsonld", page_fails)
     d = lever.fetch_details("https://jobs.lever.co/initech/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
     assert d.position == "Dev" and d.company is None
+
+
+def test_429_skips_generic_fallback(monkeypatch, capsys):
+    """When the system fetcher gets HTTP 429 without render, error is logged and generic is skipped."""
+    from urllib.error import HTTPError
+
+    def raise_429(url):
+        raise HTTPError(url, 429, "Too Many Requests", {}, None)
+
+    def generic_must_not_be_called(url):
+        raise AssertionError("generic.fetch_details must not be called after a 429")
+
+    monkeypatch.setitem(ats.FETCHERS, "workday", raise_429)
+    monkeypatch.setattr(generic, "fetch_details", generic_must_not_be_called)
+
+    d = ats.fetch_details("https://hpe.wd5.myworkdayjobs.com/jobsathpe/job/X_JR1")
+    assert d == JobDetails()
+    out = capsys.readouterr().out
+    assert "Could not read workday API" in out
+    assert "Could not read job page" not in out
+
+
+def test_429_with_render_suppresses_noisy_error(monkeypatch, capsys):
+    """When render is available, a 429 from the system fetcher seamlessly falls back to Chrome."""
+    from urllib.error import HTTPError
+
+    def raise_429(url):
+        raise HTTPError(url, 429, "Too Many Requests", {}, None)
+
+    monkeypatch.setitem(ats.FETCHERS, "workday", raise_429)
+    called_render = []
+
+    def fake_render(url, ready=None):
+        called_render.append(url)
+        return [JSONLD_PAGE]
+
+    d = ats.fetch_details("https://hpe.wd5.myworkdayjobs.com/jobsathpe/job/X_JR1", render=fake_render)
+    assert d == JobDetails("Globex", "Security Engineer, Cloud", date(2026, 4, 7))
+    assert len(called_render) == 1
+    out = capsys.readouterr().out
+    assert "Could not read workday API" not in out
+    assert "Loading the page in Chrome to read the rest..." in out
+
+
+def test_non_429_still_falls_back_to_generic(monkeypatch):
+    """A non-429 error from the system fetcher still tries the generic fallback."""
+    def raise_timeout(url):
+        raise OSError("connection timed out")
+
+    monkeypatch.setitem(ats.FETCHERS, "workday", raise_timeout)
+    monkeypatch.setattr(generic, "get_text", lambda url: JSONLD_PAGE)
+    d = ats.fetch_details("https://hpe.wd5.myworkdayjobs.com/jobsathpe/job/X_JR1")
+    assert d == JobDetails("Globex", "Security Engineer, Cloud", date(2026, 4, 7))
+
+
+def test_generic_ignores_security_challenge_titles():
+    challenge_html = "<html><head><title>Security Check</title></head><body><h1>Security Check</h1></body></html>"
+    d = generic.parse_page(challenge_html)
+    assert d.position_guess is None
+    assert d.company_guess is None
+    assert generic.is_challenge(challenge_html) is True
+
+    cf_html = "<html><head><title>Just a moment...</title></head><body><h1>Verify you are human</h1></body></html>"
+    d_cf = generic.parse_page(cf_html)
+    assert d_cf.position_guess is None
+    assert generic.is_challenge(cf_html) is True
+
+
+def test_workday_uses_slug_title_when_page_is_challenge(monkeypatch, capsys):
+    from urllib.error import HTTPError
+
+    def raise_429(url):
+        raise HTTPError(url, 429, "Too Many Requests", {}, None)
+
+    monkeypatch.setitem(ats.FETCHERS, "workday", raise_429)
+
+    challenge_html = "<html><head><title>Security Check</title></head><body><h1>Security Check</h1></body></html>"
+
+    def fake_render(url, ready=None):
+        return [challenge_html]
+
+    d = ats.fetch_details(
+        "https://my7elevenhr.wd12.myworkdayjobs.com/careers/job/ssc-7next-irving/platform-engineer_r26_6523",
+        render=fake_render,
+    )
+    assert d.position is None
+    assert d.position_guess == "Platform Engineer"
+    out = capsys.readouterr().out
+    assert "showed a security check. Open the link in your own browser" in out
 
 
 ICIMS_URL = ("https://careers-hooli.icims.com/jobs/1234/cloud-support-analyst/job?mobile=false&width=1380"
