@@ -6,7 +6,11 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest  # same OS as my PC
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]  # my PC and my Mac
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

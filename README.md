@@ -73,13 +73,38 @@ Added row 899 to Job Application Tracker.xlsx.
 6. **Writes the row** with Company, Position, URL (as a link), "Posted date/ Source",
    today's date and `Applied`. The Sheet gets it first, then the Excel file.
 
-## Setup (Windows, Python 3.11+)
+## Setup (Windows or macOS, Python 3.11+)
+
+Google Chrome must be installed. Excel is optional.
+
+Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
+
+macOS (with [uv](https://docs.astral.sh/uv/)):
+
+```bash
+uv venv --seed --python 3.11 .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Activate `.venv` in each new terminal before running the commands below.
+
+**On a Mac, close the tracker before running the tools.** macOS may not lock an open workbook,
+so the "Excel has the file open" protection can't be relied on there.
+
+### Using two computers
+
+The Google Sheet is the shared tracker; each computer keeps its own Excel copy. Run
+`python pull_sheet.py` to bring changes made on the other computer into this one's Excel file.
+The [private files](#private-files) aren't in git, so copy them over yourself, but not `.venv/`,
+`browser-profile/` or `pending_*.json` (let the computer that has pending rows write them).
+Check the paths in `config.yaml` and `profile.yaml` after copying.
 
 ### Tracker format
 
@@ -134,7 +159,8 @@ python apply.py [<job-url>] [--source LinkedIn|Tsenta|Other] [--tracker PATH] [-
 python apply.py [<job-url>] --check
 ```
 
-Leave the link out and it asks `Job link: `: paste it with Ctrl+V and press Enter (no quotes needed).
+Leave the link out and it asks `Job link: `: paste it with Ctrl+V (Cmd+V on a Mac) and press Enter (no quotes needed).
+On the command line, put quotes around a link that contains `?` or `&`.
 
 | Option | Meaning |
 |---|---|

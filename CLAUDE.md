@@ -13,7 +13,7 @@ Read SPEC.md before planning any change. Build one milestone per session.
 - Commits: no `Co-Authored-By: Claude` line (or any other Claude/AI attribution) in commit messages or PR descriptions. I'm the only author.
 
 ## Stack
-- Windows, Python 3.11+, virtual env in .venv
+- Windows and macOS, Python 3.11+, virtual env in .venv
 - Playwright (Chrome channel, persistent profile in browser-profile/), openpyxl, PyYAML, pytest
 
 ## Workflow
