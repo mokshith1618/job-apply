@@ -21,7 +21,22 @@ _COMPANY_NOISE_RE = re.compile(
     r"^\d+\s+|^(?:careers|jobs)\s+(?:at|with)\s+|\s+(?:careers?|jobs|job board|candidate experience)(?:\s+(?:page|site))?$",
     re.I,
 )
-_NOT_A_TITLE_RE = re.compile(r"\b(?:careers?|jobs|job search|home|candidate experience)\b", re.I)
+_NOT_A_TITLE_RE = re.compile(
+    r"\b(?:careers?|jobs|job search|home|candidate experience|"
+    r"security check|just a moment|verify you are human|attention required|access denied|"
+    r"robot or human|human verification|bot detection|pardon our interruption|cloudflare|captcha)\b",
+    re.I,
+)
+_CHALLENGE_RE = re.compile(
+    r"<title[^>]*>\s*(?:security check|just a moment|verify you are human|attention required|access denied|"
+    r"robot or human|cloudflare|captcha)\b",
+    re.I,
+)
+
+
+def is_challenge(page: str) -> bool:
+    """Return True if the page appears to be a bot challenge / CAPTCHA page."""
+    return bool(_CHALLENGE_RE.search(page))
 
 
 def _postings(data):
@@ -96,7 +111,10 @@ class _Tags(HTMLParser):
 
 
 # A careers site's own default name, not an employer: Oracle's "Candidate Experience site", "Careers".
-_NOT_A_COMPANY_RE = re.compile(r"(?:candidate experience|careers?|jobs)(?:\s+(?:page|site))?", re.I)
+_NOT_A_COMPANY_RE = re.compile(
+    r"(?:candidate experience|careers?|jobs|security check|cloudflare|attention required)(?:\s+(?:page|site))?",
+    re.I,
+)
 
 
 def _clean_company(value) -> str | None:

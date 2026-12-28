@@ -90,8 +90,16 @@ Ctrl+C or end of input there prints `Stopped.`. This is the only question before
        `<h1>` ("Career Opportunities: {title} ({id})"), the posted time in the hidden input
        `postedOnFastDate` (milliseconds), the description in `div.joqReqDescription`. No company:
        `companies.yaml` per host + `company` parameter, else ask me.
+   - Workday: `GET {host}/wday/cxs/{tenant}/{site}/job/...` (the job link's path after the
+     optional locale) → `jobPostingInfo.title`, `startDate`, `jobDescription`. No company:
+     `companies.yaml` per host, else ask me. HTTP 429 goes straight to Chrome (no plain page
+     download). If nothing gives a position, the guess comes from the link's slug
+     (`.../platform-engineer_r26_6523` → `Platform Engineer`).
    - Other sites: the page's `JobPosting` JSON-LD (`title`, `hiringOrganization`,
      `datePosted`) if present.
+   - Security check / CAPTCHA page (title like "Security Check", "Just a moment"): never worked
+     around. Its title is not used as a guess; the tool says so and asks me to open the link in
+     my own browser and type the details. Requests use the honest `job-apply-helper` user agent.
    - Still missing: load the page in Chrome (headless, `browser-profile/` so my logins apply),
      wait up to 10 s for JavaScript, and read `JobPosting` JSON-LD from the page and every
      iframe. Read only: no clicks.
@@ -400,6 +408,8 @@ by default), and rows only in the Sheet are appended. A backup is made before an
 1e. **More job boards** (job details and the card only, no form filling): SmartRecruiters,
    UKG, ADP, Amazon, Workable, SAP SuccessFactors (see Flow steps 1 and 3), and page-tag guesses shown on the
    card, marked. Chosen from the links in my tracker that the earlier readers missed.
+1f. **Workday job details** (branch `workday-cxs`; details and the card only, no form filling):
+   the CXS API reader, title from the link, 429 → Chrome, security-check handoff. See Flow step 3.
 3. **Ashby**, then **Lever**, using the same pattern. (Next.)
 4. **Workday** (account login per company: pause and let me log in).
 5. **Other sites:** the generic module fills only fields it can match with confidence;
@@ -409,6 +419,8 @@ by default), and rows only in the Sheet are appended. A backup is made before an
 8. **Tracker layout and status model:** columns by header name, Last Updated, In progress,
    two questions in find.py. See "Milestone 8" below. (Done 2026-10-28; real run checked by me.)
 9. **Report page** (`report.py`): a read-only page of the tracker. See "Milestone 9" below.
+10. **Pull Sheet to Excel** (`pull_sheet.py`): Sheet edits and new rows merged into the local
+   Excel tracker. See "Pulling Sheet changes to Excel" above.
 
 ## Milestone 7: Search by company and update status
 
