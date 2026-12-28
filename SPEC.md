@@ -2,7 +2,7 @@
 
 A personal command-line tool. I paste a job link, it opens the application in a browser,
 fills what it can from my profile, stops before submit, and after I submit it adds a row
-to my Excel tracker.
+to my Excel tracker. It runs on Windows and macOS (Python 3.11+, installed Chrome).
 
 ## Hard rules
 
@@ -305,6 +305,8 @@ lookups, saving the full JD text.
   on the Date, Last Updated, Outcome and Stage columns so new rows keep the date checks and
   the Outcome and Stage dropdowns.
 - Before each write, copy the tracker to `backups/tracker-YYYYMMDD-HHMMSS.xlsx`.
+- macOS may not lock an open workbook, so a save can go through while it's open and the open
+  window can later overwrite it. On a Mac, close the tracker before running the tools.
 - If the file is open in Excel (PermissionError on Windows), keep the row in
   `pending_rows.json`, tell me to close Excel, and retry. Nothing is lost.
 

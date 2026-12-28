@@ -400,19 +400,20 @@ class TestErrorHandling:
         rc = pull_sheet.main(["--config", str(config_path), "--tracker", str(path)])
         assert rc == 1
 
-    def test_excel_locked(self, tmp_path):
+    def test_excel_locked(self, tmp_path, monkeypatch):
         """When the Excel file can't be saved, TrackerLocked is raised."""
         ws = _sheet_with([
             ["New Corp", "Designer", NEW_URL, "Posted today", "7/1/2026", "Applied",
              "", "", "", "", ""],
         ])
         path = _make_excel(tmp_path, [])
-        path.chmod(0o444)
-        try:
-            with pytest.raises(tracker.TrackerLocked):
-                pull_sheet.pull(_config(), path, auto_accept=True, ws=ws)
-        finally:
-            path.chmod(0o644)
+
+        def locked(*_args, **_kwargs):
+            raise PermissionError(13, "The process cannot access the file")
+
+        monkeypatch.setattr(tracker.os, "replace", locked)  # a read-only file only blocks this on Windows
+        with pytest.raises(tracker.TrackerLocked):
+            pull_sheet.pull(_config(), path, auto_accept=True, ws=ws)
 
 
 class TestCLI:
