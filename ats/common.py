@@ -41,14 +41,17 @@ class JobDetails:
         return bool(self.company and self.position and self.posted_date)
 
 
-def get_text(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+def get_text(url: str, *, headers: dict[str, str] | None = None) -> str:
+    hdrs = {"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(url, headers=hdrs)
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
         return resp.read().decode("utf-8", "replace")
 
 
-def get_json(url: str):
-    return json.loads(get_text(url))
+def get_json(url: str, *, headers: dict[str, str] | None = None):
+    return json.loads(get_text(url, headers=headers))
 
 
 def parse_date(value) -> date | None:
